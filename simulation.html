@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Système Solaire - Collisions & Physique</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body,
+        html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #080808;
+            color: white;
+            font-family: 'Segoe UI', sans-serif;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        /* UI Styles */
+        .glass-panel {
+            background: rgba(15, 23, 40, 0.85);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.8);
+        }
+
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.3);
+        }
+
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #4b5563;
+            border-radius: 10px;
+        }
+
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: #60a5fa;
+        }
+
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 14px;
+            width: 14px;
+            border-radius: 50%;
+            background: #60a5fa;
+            cursor: pointer;
+            margin-top: -5px;
+            box-shadow: 0 0 10px #60a5fa;
+        }
+
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            background: #374151;
+            border-radius: 2px;
+        }
+
+        .planet-item:hover {
+            background: rgba(255, 255, 255, 0.1);
+            border-left-color: #60a5fa;
+        }
+
+        .planet-item.active {
+            background: rgba(59, 130, 246, 0.2);
+            border-left-color: #3b82f6;
+        }
+    </style>
+</head>
+
+<body>
+
+    <canvas id="simCanvas"></canvas>
+
+    <!-- LEFT PANEL -->
+    <div
+        class="absolute top-4 left-4 glass-panel p-5 rounded-xl w-80 z-10 flex flex-col gap-4 transition-opacity duration-300">
+        <div>
+            <h1 class="text-2xl font-bold text-blue-400 tracking-tight flex items-center gap-2">
+                <span>🌌</span> Système Solaire
+            </h1>
+            <p class="text-xs text-gray-400 font-mono mt-1">Physique N-Corps + Collisions</p>
+        </div>
+
+        <!-- Time -->
+        <div class="bg-gray-900/50 p-3 rounded-lg border border-gray-700">
+            <label class="block text-blue-300 font-semibold mb-1 text-xs uppercase tracking-wider">Vitesse
+                Simulation</label>
+            <input type="range" id="speedSlider" min="0" max="100" step="1" value="15" class="w-full mb-2">
+            <div class="flex justify-between text-xs text-gray-400 font-mono">
+                <span id="speedStatus">Lent</span>
+                <span id="speedValue">x0.5</span>
+            </div>
+        </div>
+
+        <!-- Tools -->
+        <div>
+            <label class="block text-blue-300 font-semibold mb-2 text-xs uppercase tracking-wider">Créer un
+                astre</label>
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="window.setTool('asteroid')" id="btn-asteroid"
+                    class="tool-btn bg-slate-700 hover:bg-slate-600 p-2 rounded text-xs transition border border-slate-600 text-left pl-3">☄️
+                    Astéroïde</button>
+                <button onclick="window.setTool('planet')" id="btn-planet"
+                    class="tool-btn bg-slate-700 hover:bg-slate-600 p-2 rounded text-xs transition border border-slate-600 text-left pl-3">🌍
+                    Planète</button>
+                <button onclick="window.setTool('star')" id="btn-star"
+                    class="tool-btn bg-slate-700 hover:bg-slate-600 p-2 rounded text-xs transition border border-slate-600 text-left pl-3">☀️
+                    Étoile</button>
+                <button onclick="window.setTool('blackhole')" id="btn-blackhole"
+                    class="tool-btn bg-slate-700 hover:bg-slate-600 p-2 rounded text-xs transition border border-slate-600 text-left pl-3 text-purple-300">⚫
+                    Trou Noir</button>
+            </div>
+            <div id="toolInfo"
+                class="text-xs text-yellow-200 mt-2 bg-yellow-900/30 p-2 rounded border border-yellow-800/50 hidden text-center">
+                Clic & Glisser pour lancer
+            </div>
+        </div>
+
+        <div class="border-t border-gray-700 pt-3 text-xs text-gray-500 flex justify-between items-center">
+            <span>Molette: Zoom</span>
+            <span id="zoomDisplay">1.0 AU</span>
+        </div>
+    </div>
+
+    <!-- RIGHT PANEL -->
+    <div class="absolute top-4 right-4 bottom-4 w-64 glass-panel rounded-xl z-10 flex flex-col overflow-hidden">
+        <div class="p-4 border-b border-gray-700 bg-gray-900/50">
+            <h2 class="font-bold text-gray-200 flex justify-between items-center">
+                Navigation
+                <button onclick="window.resetView()"
+                    class="text-xs bg-blue-900 hover:bg-blue-700 px-2 py-1 rounded text-blue-200 transition">Vue
+                    Globale</button>
+            </h2>
+        </div>
+        <div id="planetList" class="flex-1 overflow-y-auto custom-scroll p-2 space-y-1">
+            <!-- JS populated -->
+        </div>
+        <div class="p-3 border-t border-gray-700 text-xs text-center text-gray-500">
+            <span id="trackingStatus" class="text-green-400 hidden">● Suivi Actif</span>
+            <span id="trackingNone">Caméra Libre</span>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            if (window.solarSystemAnimationId) cancelAnimationFrame(window.solarSystemAnimationId);
+
+            // --- PHYSIQUE ---
+            const AU = 200;
+            const G = 0.0002959;
+            const MASS_EARTH = 1;
+            const MASS_SUN = 333000;
+
+            // FACTEUR DE TEMPS RÉDUIT (Ralenti x4 par rapport à la version précédente)
+            const TIME_SCALE_FACTOR = 0.0005;
+
+            const COLORS = {
+                sun: '#FFAA00', mercury: '#A0A0A0', venus: '#E6C070', earth: '#00AAFF',
+                mars: '#FF4433', jupiter: '#DDAA77', saturn: '#EEDD88', uranus: '#55FFFF',
+                neptune: '#5555FF', moon: '#CCCCCC', asteroid: '#888888', blackhole: '#FFFFFF'
+            };
+
+            const canvas = document.getElementById('simCanvas');
+            const ctx = canvas.getContext('2d');
+            let width, height;
+
+            let bodies = [];
+            let explosions = []; // Système de particules
+            let stars = [];
+            let speedMultiplier = 15;
+            let scale = 0.05;
+            let offsetX = 0, offsetY = 0;
+
+            let isDragging = false;
+            let dragStart = { x: 0, y: 0 };
+            let creationMode = null;
+            let creationStart = null;
+            let mousePos = { x: 0, y: 0 };
+            let followedBody = null;
+
+            // --- PARTICLE SYSTEM (EXPLOSIONS) ---
+            class Explosion {
+                constructor(x, y, color, size) {
+                    this.particles = [];
+                    this.x = x;
+                    this.y = y;
+                    // Création de débris
+                    const particleCount = Math.min(50, Math.max(10, size * 5000)); // Plus c'est gros, plus il y a de particules
+                    for (let i = 0; i < particleCount; i++) {
+                        const angle = Math.random() * Math.PI * 2;
+                        const speed = Math.random() * 0.005 * (Math.random() + 0.5);
+                        this.particles.push({
+                            vx: Math.cos(angle) * speed,
+                            vy: Math.sin(angle) * speed,
+                            life: 1.0,
+                            decay: 0.01 + Math.random() * 0.03,
+                            x: 0, // Relatif au centre
+                            y: 0,
+                            color: color
+                        });
+                    }
+                    this.waveRadius = 0;
+                    this.maxWaveRadius = size * 100; // Onde de choc visuelle
+                    this.active = true;
+                }
+
+                update() {
+                    let alive = false;
+                    this.waveRadius += 0.002; // Vitesse onde
+
+                    this.particles.forEach(p => {
+                        p.x += p.vx;
+                        p.y += p.vy;
+                        p.life -= p.decay;
+                        if (p.life > 0) alive = true;
+                    });
+
+                    if (!alive && this.waveRadius > this.maxWaveRadius) this.active = false;
+                }
+
+                draw(ctx, scale, au) {
+                    const px = this.x * au * scale;
+                    const py = this.y * au * scale;
+
+                    // Onde de choc
+                    if (this.waveRadius < 0.1) { // Limite visuelle onde
+                        ctx.beginPath();
+                        ctx.arc(px, py, this.waveRadius * au * scale * 500, 0, Math.PI * 2);
+                        ctx.strokeStyle = `rgba(255, 255, 255, ${1 - (this.waveRadius * 10)})`;
+                        ctx.lineWidth = 2;
+                        ctx.stroke();
+                    }
+
+                    // Particules
+                    this.particles.forEach(p => {
+                        if (p.life <= 0) return;
+                        const pScreenX = (this.x + p.x) * au * scale;
+                        const pScreenY = (this.y + p.y) * au * scale;
+
+                        ctx.fillStyle = p.color;
+                        ctx.globalAlpha = p.life;
+                        ctx.beginPath();
+                        ctx.arc(pScreenX, pScreenY, 2, 0, Math.PI * 2);
+                        ctx.fill();
+                    });
+                    ctx.globalAlpha = 1.0;
+                }
+            }
+
+            class Body {
+                constructor(name, mass, radiusUA, color, x, y, vx, vy, type) {
+                    this.name = name;
+                    this.mass = mass;
+                    this.radiusUA = radiusUA;
+                    this.color = color;
+                    this.x = x;
+                    this.y = y;
+                    this.vx = vx;
+                    this.vy = vy;
+                    this.trail = [];
+                    this.type = type;
+                    this.id = Math.random().toString(36).substr(2, 9);
+                    this.isDead = false;
+                    // Forces temporaires
+                    this.tempAx = 0;
+                    this.tempAy = 0;
+                }
+
+                update(dt) {
+                    this.x += this.vx * dt;
+                    this.y += this.vy * dt;
+
+                    if (Math.random() < 0.1) {
+                        this.trail.push({ x: this.x, y: this.y });
+                        if (this.trail.length > 150) this.trail.shift();
+                    }
+                }
+
+                drawOrbitLine(ctx) {
+                    if (this.type === 'planet') {
+                        const dist = Math.sqrt(this.x * this.x + this.y * this.y);
+                        ctx.beginPath();
+                        ctx.strokeStyle = this.color;
+                        ctx.lineWidth = 1 / scale;
+                        ctx.globalAlpha = 0.15;
+                        ctx.arc(0, 0, dist * AU, 0, Math.PI * 2);
+                        ctx.stroke();
+                        ctx.globalAlpha = 1.0;
+                    }
+                }
+
+                draw(ctx, scale) {
+                    const pxPerUA = scale * AU;
+                    const screenX = this.x * pxPerUA;
+                    const screenY = this.y * pxPerUA;
+
+                    if (this.trail.length > 1 && scale > 0.01) {
+                        ctx.beginPath();
+                        ctx.strokeStyle = this.color;
+                        ctx.lineWidth = 1;
+                        ctx.globalAlpha = 0.4;
+                        ctx.moveTo(this.trail[0].x * pxPerUA, this.trail[0].y * pxPerUA);
+                        for (let i = 1; i < this.trail.length; i += 2)
+                            ctx.lineTo(this.trail[i].x * pxPerUA, this.trail[i].y * pxPerUA);
+                        ctx.stroke();
+                        ctx.globalAlpha = 1.0;
+                    }
+
+                    const realRadiusPx = this.radiusUA * pxPerUA;
+                    let drawRadius = Math.max(realRadiusPx, 5);
+                    if (this.type === 'star') drawRadius = Math.max(realRadiusPx, 12);
+                    const isProxy = realRadiusPx < 5;
+
+                    ctx.beginPath();
+                    ctx.arc(screenX, screenY, drawRadius, 0, Math.PI * 2);
+
+                    if (this.type === 'star') {
+                        const glow = ctx.createRadialGradient(screenX, screenY, drawRadius * 0.5, screenX, screenY, drawRadius * 4);
+                        glow.addColorStop(0, this.color);
+                        glow.addColorStop(0.4, this.color);
+                        glow.addColorStop(1, 'transparent');
+                        ctx.fillStyle = glow;
+                        ctx.globalAlpha = 0.8;
+                        ctx.fill();
+                        ctx.beginPath(); ctx.arc(screenX, screenY, drawRadius * 0.8, 0, Math.PI * 2); ctx.fillStyle = '#FFF'; ctx.fill();
+                    }
+                    else if (this.type === 'blackhole') {
+                        ctx.strokeStyle = 'white'; ctx.lineWidth = 2; ctx.stroke();
+                        ctx.fillStyle = 'black'; ctx.fill();
+                        ctx.shadowBlur = 20; ctx.shadowColor = 'white';
+                    }
+                    else {
+                        ctx.fillStyle = this.color;
+                        if (isProxy) {
+                            ctx.globalAlpha = 0.6;
+                            ctx.fill();
+                            ctx.globalAlpha = 1.0;
+                            ctx.beginPath(); ctx.arc(screenX, screenY, 2, 0, Math.PI * 2); ctx.fillStyle = '#FFF'; ctx.fill();
+                        } else {
+                            ctx.fill();
+                            const angleToSun = Math.atan2(-this.y, -this.x);
+                            ctx.beginPath();
+                            ctx.arc(screenX, screenY, drawRadius, angleToSun + Math.PI / 2, angleToSun - Math.PI / 2);
+                            ctx.fillStyle = 'rgba(0,0,0,0.5)';
+                            ctx.fill();
+                        }
+                    }
+
+                    const isHovered = Math.hypot(mousePos.x - (screenX + offsetX), mousePos.y - (screenY + offsetY)) < drawRadius + 10;
+                    const isFollowed = followedBody === this;
+                    const isMajor = (this.type === 'star' || this.type === 'planet') && scale > 0.02;
+
+                    if (isMajor || isHovered || isFollowed) {
+                        ctx.fillStyle = '#FFF';
+                        ctx.font = isFollowed ? 'bold 14px sans-serif' : '11px sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'bottom';
+                        const labelY = screenY - drawRadius - 6;
+                        ctx.shadowColor = 'black'; ctx.shadowBlur = 4; ctx.lineWidth = 3;
+                        ctx.strokeText(this.name, screenX, labelY);
+                        ctx.shadowBlur = 0;
+                        ctx.fillText(this.name, screenX, labelY);
+                        if (isFollowed || isHovered) {
+                            ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+                            ctx.lineWidth = 1;
+                            ctx.beginPath(); ctx.arc(screenX, screenY, drawRadius + 4, 0, Math.PI * 2); ctx.stroke();
+                        }
+                    }
+                }
+            }
+
+            function physicsStep(userInputSpeed) {
+                let dt = userInputSpeed * TIME_SCALE_FACTOR;
+                if (dt <= 0) return;
+
+                const steps = 100;
+                const subDt = dt / steps;
+
+                for (let s = 0; s < steps; s++) {
+
+                    // --- CORRECTION ESSENTIELLE : RESET DES FORCES AU DÉBUT DU PAS ---
+                    // Avant, je remettais à 0 dans la boucle 'i', ce qui effaçait les forces venant des corps précédents.
+                    for (let b of bodies) {
+                        b.tempAx = 0;
+                        b.tempAy = 0;
+                    }
+
+                    // --- 1. DÉTECTION & GESTION COLLISIONS ---
+                    for (let i = 0; i < bodies.length; i++) {
+                        const b1 = bodies[i];
+                        if (b1.isDead) continue;
+
+                        for (let j = i + 1; j < bodies.length; j++) {
+                            const b2 = bodies[j];
+                            if (b2.isDead) continue;
+
+                            const dx = b2.x - b1.x;
+                            const dy = b2.y - b1.y;
+                            const distSq = dx * dx + dy * dy;
+                            const dist = Math.sqrt(distSq);
+
+                            const sumRadius = b1.radiusUA + b2.radiusUA;
+
+                            // COLLISION !
+                            if (dist < sumRadius) {
+                                let survivor, victim;
+                                if (b1.mass >= b2.mass) { survivor = b1; victim = b2; }
+                                else { survivor = b2; victim = b1; }
+
+                                const totalMass = survivor.mass + victim.mass;
+                                survivor.vx = (survivor.mass * survivor.vx + victim.mass * victim.vx) / totalMass;
+                                survivor.vy = (survivor.mass * survivor.vy + victim.mass * victim.vy) / totalMass;
+
+                                survivor.x = (survivor.x * survivor.mass + victim.x * victim.mass) / totalMass;
+                                survivor.y = (survivor.y * survivor.mass + victim.y * victim.mass) / totalMass;
+
+                                survivor.mass = totalMass;
+                                survivor.radiusUA = survivor.radiusUA * Math.pow(totalMass / (totalMass - victim.mass), 1 / 3);
+
+                                explosions.push(new Explosion(survivor.x, survivor.y, victim.color, victim.radiusUA));
+
+                                victim.isDead = true;
+
+                                if (followedBody === victim) window.focusOnBody(survivor);
+                                continue;
+                            }
+
+                            // GRAVITÉ NORMALE
+                            const softDist = Math.max(dist, 0.0001);
+                            const f = (G * b1.mass * b2.mass) / (softDist * softDist);
+
+                            const fx = f * (dx / dist);
+                            const fy = f * (dy / dist);
+
+                            b1.tempAx += fx / b1.mass;
+                            b1.tempAy += fy / b1.mass;
+                            b2.tempAx -= fx / b2.mass; // Action-réaction
+                            b2.tempAy -= fy / b2.mass;
+                        }
+                    }
+
+                    // --- 2. APPLICATION MOUVEMENT ---
+                    for (let b of bodies) {
+                        if (b.isDead) continue;
+                        b.vx += b.tempAx * subDt;
+                        b.vy += b.tempAy * subDt;
+                        b.update(subDt);
+                    }
+                }
+
+                if (bodies.some(b => b.isDead)) {
+                    bodies = bodies.filter(b => !b.isDead);
+                    updatePlanetList();
+                }
+            }
+
+            function initSystem() {
+                bodies = [];
+                explosions = [];
+
+                // Soleil
+                const sun = new Body("Soleil", MASS_SUN, 0.0046, COLORS.sun, 0, 0, 0, 0, 'star');
+                bodies.push(sun);
+
+                let totalMomentumX = 0;
+                let totalMomentumY = 0;
+
+                function addPlanet(name, auDist, earthMasses, color, type = 'planet') {
+                    const speed = Math.sqrt((G * MASS_SUN) / auDist);
+                    const startAngle = Math.random() * Math.PI * 2;
+
+                    const x = Math.cos(startAngle) * auDist;
+                    const y = Math.sin(startAngle) * auDist;
+                    const vx = -Math.sin(startAngle) * speed;
+                    const vy = Math.cos(startAngle) * speed;
+
+                    const radiusBase = 0.000042;
+                    const radius = radiusBase * Math.pow(earthMasses, 0.4);
+
+                    const p = new Body(name, earthMasses * MASS_EARTH, radius, color, x, y, vx, vy, type);
+                    bodies.push(p);
+
+                    totalMomentumX += p.mass * vx;
+                    totalMomentumY += p.mass * vy;
+
+                    return p;
+                }
+
+                addPlanet("Mercure", 0.39, 0.055, COLORS.mercury);
+                addPlanet("Vénus", 0.72, 0.815, COLORS.venus);
+                const earth = addPlanet("Terre", 1.00, 1.0, COLORS.earth);
+
+                const moonDist = 0.00257;
+                const moonSpeed = Math.sqrt((G * earth.mass) / moonDist);
+                bodies.push(new Body("Lune", 0.012, 0.00001, COLORS.moon,
+                    earth.x + moonDist, earth.y,
+                    earth.vx, earth.vy + moonSpeed,
+                    'moon'
+                ));
+
+                addPlanet("Mars", 1.52, 0.107, COLORS.mars);
+                addPlanet("Jupiter", 5.20, 318, COLORS.jupiter);
+                addPlanet("Saturne", 9.58, 95, COLORS.saturn);
+                addPlanet("Uranus", 19.22, 14, COLORS.uranus);
+                addPlanet("Neptune", 30.05, 17, COLORS.neptune);
+
+                sun.vx = -totalMomentumX / sun.mass;
+                sun.vy = -totalMomentumY / sun.mass;
+
+                // Ceinture d'astéroïdes (plus dense pour fun collisions)
+                for (let i = 0; i < 50; i++) {
+                    const dist = 2.0 + Math.random() * 1.5;
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = Math.sqrt((G * MASS_SUN) / dist);
+                    bodies.push(new Body("", 0.0001, 0.000005, COLORS.asteroid,
+                        Math.cos(angle) * dist, Math.sin(angle) * dist,
+                        -Math.sin(angle) * speed, Math.cos(angle) * speed, 'debris'
+                    ));
+                }
+
+                updatePlanetList();
+                window.resetView();
+            }
+
+            function updatePlanetList() {
+                const list = document.getElementById('planetList');
+                const scrollPos = list.scrollTop; // Sauvegarder scroll
+                list.innerHTML = '';
+                const importantBodies = bodies.filter(b => b.type !== 'debris');
+                importantBodies.sort((a, b) => b.mass - a.mass); // Trier par masse (plus intéressant)
+
+                importantBodies.forEach(body => {
+                    const div = document.createElement('div');
+                    div.className = "planet-item p-2 rounded cursor-pointer border-l-4 border-transparent transition flex items-center gap-2";
+                    div.dataset.id = body.id;
+                    if (followedBody === body) div.classList.add('active');
+
+                    const dot = document.createElement('div');
+                    dot.style.width = '10px'; dot.style.height = '10px';
+                    dot.style.backgroundColor = body.color; dot.style.borderRadius = '50%';
+
+                    const span = document.createElement('span');
+                    span.className = "text-gray-300 text-xs font-semibold";
+                    span.innerText = body.name;
+
+                    div.appendChild(dot); div.appendChild(span);
+                    div.onclick = () => window.focusOnBody(body);
+                    list.appendChild(div);
+                });
+                list.scrollTop = scrollPos; // Restaurer scroll
+            }
+
+            window.focusOnBody = function (body) {
+                if (!body || body.isDead) return;
+                followedBody = body;
+                document.querySelectorAll('.planet-item').forEach(el => el.classList.remove('active'));
+                const item = document.querySelector(`.planet-item[data-id="${body.id}"]`);
+                if (item) item.classList.add('active');
+                document.getElementById('trackingStatus').classList.remove('hidden');
+                document.getElementById('trackingStatus').innerText = `● Suivi: ${body.name}`;
+                document.getElementById('trackingNone').classList.add('hidden');
+
+                let targetScale = 20;
+                if (body.type === 'star') targetScale = 0.2;
+                else if (body.type === 'moon') targetScale = 300;
+                else if (body.mass > 100) targetScale = 2;
+                else targetScale = 50;
+                scale = targetScale;
+            };
+
+            window.resetView = function () {
+                followedBody = null;
+                document.querySelectorAll('.planet-item').forEach(el => el.classList.remove('active'));
+                document.getElementById('trackingStatus').classList.add('hidden');
+                document.getElementById('trackingNone').classList.remove('hidden');
+                scale = height / (70 * AU);
+                offsetX = width / 2;
+                offsetY = height / 2;
+            };
+
+            function loop() {
+                if (speedMultiplier > 0) physicsStep(speedMultiplier);
+
+                // Gestion Caméra (Si l'objet suivi meurt, on arrête de suivre)
+                if (followedBody) {
+                    if (followedBody.isDead) {
+                        followedBody = null;
+                        document.getElementById('trackingStatus').innerText = "Objet détruit";
+                        setTimeout(() => {
+                            if (!followedBody) document.getElementById('trackingStatus').classList.add('hidden');
+                        }, 2000);
+                    } else {
+                        offsetX = (width / 2) - (followedBody.x * scale * AU);
+                        offsetY = (height / 2) - (followedBody.y * scale * AU);
+                    }
+                }
+
+                ctx.fillStyle = '#080808';
+                ctx.fillRect(0, 0, width, height);
+
+                ctx.fillStyle = 'white';
+                stars.forEach(star => {
+                    const px = ((star.x + offsetX * 0.05) % width + width) % width;
+                    const py = ((star.y + offsetY * 0.05) % height + height) % height;
+                    ctx.globalAlpha = star.alpha;
+                    ctx.fillRect(px, py, star.size, star.size);
+                });
+                ctx.globalAlpha = 1.0;
+
+                ctx.save();
+                ctx.translate(offsetX, offsetY);
+
+                if (scale < 10) bodies.forEach(b => b.drawOrbitLine(ctx));
+
+                // Dessin Explosions
+                explosions.forEach(e => {
+                    e.update();
+                    e.draw(ctx, scale, AU);
+                });
+                explosions = explosions.filter(e => e.active);
+
+                // Dessin Corps
+                bodies.forEach(b => b.draw(ctx, scale));
+
+                if (creationMode && creationStart) {
+                    const startWorld = screenToWorld(creationStart.x, creationStart.y);
+                    const currentWorld = screenToWorld(mousePos.x, mousePos.y);
+                    ctx.beginPath();
+                    ctx.moveTo(startWorld.x * scale * AU, startWorld.y * scale * AU);
+                    ctx.lineTo(currentWorld.x * scale * AU, currentWorld.y * scale * AU);
+                    ctx.strokeStyle = 'white'; ctx.setLineDash([5, 5]); ctx.stroke(); ctx.setLineDash([]);
+                    ctx.beginPath(); ctx.arc(startWorld.x * scale * AU, startWorld.y * scale * AU, 10, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fill();
+                }
+                ctx.restore();
+
+                document.getElementById('zoomDisplay').innerText = (1 / scale).toFixed(2) + ' AU/ecran';
+                window.solarSystemAnimationId = requestAnimationFrame(loop);
+            }
+
+            function screenToWorld(sx, sy) {
+                return {
+                    x: (sx - offsetX) / (scale * AU),
+                    y: (sy - offsetY) / (scale * AU)
+                };
+            }
+
+            function initStars() {
+                stars = [];
+                for (let i = 0; i < 500; i++) {
+                    stars.push({
+                        x: Math.random() * width,
+                        y: Math.random() * height,
+                        size: Math.random() * 1.5,
+                        alpha: 0.2 + Math.random() * 0.8
+                    });
+                }
+            }
+
+            canvas.addEventListener('mousedown', e => {
+                if (creationMode) {
+                    creationStart = { x: e.clientX, y: e.clientY };
+                } else {
+                    isDragging = true;
+                    dragStart = { x: e.clientX - offsetX, y: e.clientY - offsetY };
+                    if (followedBody) {
+                        followedBody = null;
+                        document.getElementById('trackingStatus').classList.add('hidden');
+                        document.getElementById('trackingNone').classList.remove('hidden');
+                        document.querySelectorAll('.planet-item').forEach(el => el.classList.remove('active'));
+                    }
+                    canvas.style.cursor = 'grabbing';
+                }
+            });
+
+            canvas.addEventListener('mousemove', e => {
+                mousePos = { x: e.clientX, y: e.clientY };
+                if (isDragging) {
+                    offsetX = e.clientX - dragStart.x;
+                    offsetY = e.clientY - dragStart.y;
+                }
+            });
+
+            canvas.addEventListener('mouseup', e => {
+                if (creationMode && creationStart) {
+                    const startPos = screenToWorld(creationStart.x, creationStart.y);
+                    const endPos = screenToWorld(e.clientX, e.clientY);
+                    const power = 0.02;
+                    const vx = (startPos.x - endPos.x) * power;
+                    const vy = (startPos.y - endPos.y) * power;
+
+                    let cfg = { m: 1, r: 1, c: '#FFF', n: '?', t: 'planet' };
+                    if (creationMode === 'asteroid') cfg = { m: 0.0001, r: 0.000005, c: COLORS.asteroid, n: 'Astéroïde', t: 'debris' };
+                    if (creationMode === 'planet') cfg = { m: 5, r: 0.0002, c: '#3b82f6', n: 'Nouvelle Planète', t: 'planet' };
+                    if (creationMode === 'star') cfg = { m: 50000, r: 0.002, c: '#ef4444', n: 'Étoile', t: 'star' };
+                    if (creationMode === 'blackhole') cfg = { m: 500000, r: 0.0001, c: '#FFF', n: 'Singularité', t: 'blackhole' };
+
+                    const b = new Body(cfg.n, cfg.m * MASS_EARTH, cfg.r, cfg.c, startPos.x, startPos.y, vx, vy, cfg.t);
+                    bodies.push(b);
+                    updatePlanetList();
+                    creationStart = null;
+                }
+                isDragging = false;
+                canvas.style.cursor = 'default';
+            });
+
+            canvas.addEventListener('wheel', e => {
+                e.preventDefault();
+                const delta = -Math.sign(e.deltaY);
+                const factor = 1 + (delta * 0.1);
+                const mWorld = screenToWorld(e.clientX, e.clientY);
+                let newScale = scale * factor;
+                newScale = Math.max(0.001, Math.min(10000, newScale));
+                offsetX = e.clientX - mWorld.x * newScale * AU;
+                offsetY = e.clientY - mWorld.y * newScale * AU;
+                scale = newScale;
+            }, { passive: false });
+
+            window.setTool = function (tool) {
+                if (creationMode === tool) {
+                    creationMode = null;
+                    document.getElementById('toolInfo').classList.add('hidden');
+                    document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('bg-blue-600'));
+                } else {
+                    creationMode = tool;
+                    document.getElementById('toolInfo').classList.remove('hidden');
+                    document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('bg-blue-600'));
+                    document.getElementById('btn-' + tool).classList.add('bg-blue-600');
+                }
+            };
+
+            window.addEventListener('resize', () => {
+                width = window.innerWidth;
+                height = window.innerHeight;
+                canvas.width = width;
+                canvas.height = height;
+                initStars();
+                if (!followedBody) window.resetView();
+            });
+
+            document.getElementById('speedSlider').addEventListener('input', e => {
+                const v = parseInt(e.target.value);
+                if (v === 0) { speedMultiplier = 0; document.getElementById('speedStatus').innerText = "Pause"; }
+                else {
+                    speedMultiplier = Math.pow(v, 2) / 10;
+                    document.getElementById('speedStatus').innerText = speedMultiplier > 100 ? "Rapide" : "Lent";
+                }
+                document.getElementById('speedValue').innerText = 'x' + (speedMultiplier * TIME_SCALE_FACTOR * 1000).toFixed(1);
+            });
+
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+            initStars();
+            initSystem();
+            loop();
+
+        })();
+    </script>
+</body>
+
+</html>
